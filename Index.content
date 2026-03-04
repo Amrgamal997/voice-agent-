@@ -1,0 +1,257 @@
+<!doctype html>
+
+<html lang="ar">
+
+<head>
+
+  <meta charset="utf-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <title>AI Voice Agent</title>
+
+  <style>
+
+    body{font-family:system-ui,Arial;max-width:760px;margin:24px auto;padding:0 12px}
+
+    input{width:min(520px, 95%);padding:10px;border:1px solid #ccc;border-radius:10px}
+
+    button{padding:10px 14px;border-radius:10px;border:1px solid #999;cursor:pointer;margin-top:10px}
+
+    #box{background:#f6f6f6;padding:12px;border-radius:12px;margin-top:14px;white-space:pre-wrap}
+
+    .hint{color:#555;font-size:14px}
+
+  </style>
+
+</head>
+
+<body>
+
+
+
+  <h2>AI Voice Agent 🎤</h2>
+
+
+
+  <div class="hint">
+
+    1) حط الـ API Key في المربع. 2) اضغط "تكلم". 3) اتكلم. <br>
+
+    لو مفيش إذن مايك: Settings → Apps → Chrome → Permissions → Microphone → Allow
+
+  </div>
+
+
+
+  <p>
+
+    <input id="api" placeholder="ضع Groq API Key هنا (gsk_...)" autocomplete="off" />
+
+  </p>
+
+
+
+  <p>
+
+    <button id="talkBtn">تكلم</button>
+
+  </p>
+
+
+
+  <div id="box">جاهز…</div>
+
+
+
+<script>
+
+  const talkBtn = document.getElementById("talkBtn");
+
+  const box = document.getElementById("box");
+
+
+
+  function log(msg){
+
+    box.textContent = msg;
+
+  }
+
+
+
+  function add(msg){
+
+    box.textContent += "\n" + msg;
+
+  }
+
+
+
+  async function callGroq(apiKey, userText){
+
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+
+      method: "POST",
+
+      headers: {
+
+        "Authorization": "Bearer " + apiKey,
+
+        "Content-Type": "application/json",
+
+      },
+
+      body: JSON.stringify({
+
+        model: "llama3-70b-8192",
+
+        temperature: 0.4,
+
+        messages: [{ role: "user", content: userText }]
+
+      })
+
+    });
+
+
+
+    const data = await res.json();
+
+    if (!res.ok) {
+
+      // Groq بيرجع error في JSON غالبًا
+
+      const msg = data?.error?.message || JSON.stringify(data);
+
+      throw new Error(`Groq ${res.status}: ${msg}`);
+
+    }
+
+    return data?.choices?.[0]?.message?.content?.trim() || "مفيش رد رجع.";
+
+  }
+
+
+
+  function speak(text){
+
+    if (!("speechSynthesis" in window)) return;
+
+    window.speechSynthesis.cancel();
+
+    const u = new SpeechSynthesisUtterance(text);
+
+    u.lang = "ar";
+
+    window.speechSynthesis.speak(u);
+
+  }
+
+
+
+  talkBtn.onclick = async () => {
+
+    const apiKey = document.getElementById("api").value.trim();
+
+    if (!apiKey) {
+
+      log("❗ حط الـ API Key في المربع الأول.");
+
+      return;
+
+    }
+
+
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+
+      log("❌ المتصفح ده مش بيدعم SpeechRecognition.\nجرّب Chrome حديث (على أندرويد غالبًا يشتغل).");
+
+      return;
+
+    }
+
+
+
+    log("🎧 بسمع… اتكلم دلوقتي.");
+
+
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "ar-EG";
+
+    recognition.interimResults = false;
+
+    recognition.maxAlternatives = 1;
+
+
+
+    recognition.onresult = async (event) => {
+
+      const text = event.results?.[0]?.[0]?.transcript || "";
+
+      log("🗣️ أنت: " + text + "\n⏳ بفكر…");
+
+
+
+      try {
+
+        const reply = await callGroq(apiKey, text);
+
+        log("🗣️ أنت: " + text + "\n🤖 البوت: " + reply);
+
+        speak(reply);
+
+      } catch (e) {
+
+        log("❌ حصل خطأ في الطلب:\n" + e.message +
+
+            "\n\nملاحظات:\n- لو فاتح الملف من content:// أو file:// ممكن fetch/الميكروفون يتمنع.\n- الحل: افتحه من رابط https (GitHub Pages).");
+
+      }
+
+    };
+
+
+
+    recognition.onerror = (e) => {
+
+      log("❌ خطأ في المايك/التعرف على الصوت: " + e.error +
+
+          "\n\nجرّب:\n- السماح بالمايك للـ Chrome\n- افتح الموقع كـ https بدل content://");
+
+    };
+
+
+
+    recognition.onend = () => {
+
+      add("✅ انتهيت من السماع. اضغط 'تكلم' لو عايز مرة تانية.");
+
+    };
+
+
+
+    try {
+
+      recognition.start();
+
+    } catch (e) {
+
+      log("❌ مقدرتش أبدأ التسجيل: " + e.message);
+
+    }
+
+  };
+
+</script>
+
+
+
+</body>
+
+</html>
